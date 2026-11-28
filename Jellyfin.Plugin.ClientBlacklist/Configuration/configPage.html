@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Client Blacklist</title>
+</head>
+<body>
+    <div id="ClientBlacklistConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+        <div data-role="content">
+            <div class="content-primary">
+                <form id="ClientBlacklistConfigForm">
+                    <div class="verticalSection">
+                        <h2 class="sectionTitle">Client Blacklist</h2>
+                        <p>Checked client apps are refused on every request: they can neither sign in nor keep using a session they already have. The list holds every app the server has seen, whatever its version.</p>
+                    </div>
+                    <div class="checkboxList paperList" id="ClientBlacklistClients" style="padding: 0.5em 1em;"></div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="ClientBlacklistNewClient">Another client app</label>
+                        <input id="ClientBlacklistNewClient" type="text" is="emby-input" />
+                        <div class="fieldDescription">Adds and checks an app the list does not show yet, by the name it sends as its client, such as Jellyfin Android.</div>
+                    </div>
+                    <div>
+                        <button is="emby-button" type="button" id="ClientBlacklistAdd" class="raised emby-button">
+                            <span>Add</span>
+                        </button>
+                    </div>
+                    <br />
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                            <span>Save</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <script type="text/javascript">
+            (function () {
+                var pluginId = 'f8a7a356-d12f-42ec-848c-c8140e99c28f';
+                var page = document.querySelector('#ClientBlacklistConfigPage');
+                var list = page.querySelector('#ClientBlacklistClients');
+                var newClient = page.querySelector('#ClientBlacklistNewClient');
+
+                function sameName(left, right) {
+                    return left.toLowerCase() === right.toLowerCase();
+                }
+
+                function findCheckbox(name) {
+                    return Array.prototype.find.call(list.querySelectorAll('input[type=checkbox]'), function (checkbox) {
+                        return sameName(checkbox.value, name);
+                    });
+                }
+
+                // The markup is static, as Jellyfin Web's custom element polyfill only upgrades emby-checkbox from markup;
+                // names come from clients, so they only ever go in as text
+                function addRow(name, checked) {
+                    var row = document.createElement('div');
+                    row.className = 'checkboxContainer';
+                    row.innerHTML = '<label class="emby-checkbox-label"><input type="checkbox" is="emby-checkbox" /><span class="clientBlacklistName"></span></label>';
+                    var checkbox = row.querySelector('input');
+                    checkbox.value = name;
+                    checkbox.checked = checked;
+                    // The API client keeps its app name URL-encoded, as it goes in the Authorization header
+                    row.querySelector('.clientBlacklistName').textContent = sameName(name, decodeURIComponent(ApiClient.appName()))
+                        ? name + ' (this app: blocking it locks this browser out)'
+                        : name;
+                    list.appendChild(row);
+                }
+
+                function render(seenClients, blockedClients) {
+                    list.textContent = '';
+                    var names = seenClients.slice();
+                    blockedClients.forEach(function (blocked) {
+                        if (!names.some(function (name) { return sameName(name, blocked); })) {
+                            names.push(blocked);
+                        }
+                    });
+                    names.sort(function (left, right) {
+                        return left.localeCompare(right, undefined, { sensitivity: 'base' });
+                    });
+                    names.forEach(function (name) {
+                        addRow(name, blockedClients.some(function (blocked) { return sameName(name, blocked); }));
+                    });
+                    if (!names.length) {
+                        var empty = document.createElement('p');
+                        empty.textContent = 'No client app has signed in yet.';
+                        list.appendChild(empty);
+                    }
+                }
+
+                page.addEventListener('pageshow', function () {
+                    Dashboard.showLoadingMsg();
+                    Promise.all([
+                        ApiClient.getJSON(ApiClient.getUrl('ClientBlacklist/Clients')),
+                        ApiClient.getPluginConfiguration(pluginId)
+                    ]).then(function (results) {
+                        render(results[0], results[1].BlockedClients || []);
+                    }).finally(function () {
+                        Dashboard.hideLoadingMsg();
+                    });
+                });
+
+                page.querySelector('#ClientBlacklistAdd').addEventListener('click', function () {
+                    var name = newClient.value.trim();
+                    if (!name) {
+                        return;
+                    }
+                    var existing = findCheckbox(name);
+                    if (existing) {
+                        existing.checked = true;
+                    } else {
+                        var empty = list.querySelector('p');
+                        if (empty) {
+                            empty.remove();
+                        }
+                        addRow(name, true);
+                    }
+                    newClient.value = '';
+                });
+
+                page.querySelector('#ClientBlacklistConfigForm').addEventListener('submit', function (event) {
+                    event.preventDefault();
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        config.BlockedClients = Array.prototype.filter.call(list.querySelectorAll('input[type=checkbox]'), function (checkbox) {
+                            return checkbox.checked;
+                        }).map(function (checkbox) {
+                            return checkbox.value;
+                        });
+                        return ApiClient.updatePluginConfiguration(pluginId, config);
+                    }).then(function (result) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                    });
+                    return false;
+                });
+            })();
+        </script>
+    </div>
+</body>
+</html>

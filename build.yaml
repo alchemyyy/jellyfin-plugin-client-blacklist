@@ -1,0 +1,17 @@
+---
+name: "Client Blacklist"
+guid: "f8a7a356-d12f-42ec-848c-c8140e99c28f"
+version: "1.0.0.0"
+targetAbi: "12.1.0.0"
+framework: "net10.0"
+overview: "Blocks chosen client apps from the server"
+description: >
+  Lists every client app the server has seen, such as Jellyfin Android or
+  Jellyfin Web, whatever its version, and refuses every request from the
+  clients checked in the plugin settings.
+category: "General"
+owner: "alchemyyy"
+artifacts:
+- "Jellyfin.Plugin.ClientBlacklist.dll"
+changelog: >
+  First release
